@@ -144,6 +144,65 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 td.nowrap { white-space: nowrap; }
 select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
 .empty { color: var(--muted); padding: 12px 0; }
+
+/* ширина: элементы сетки не должны раздвигаться содержимым (таблицы, полосы) */
+.card, .two > *, .grid-tiles > * { min-width: 0; }
+.grid-tiles { grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); }
+.tile-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mini { display: none; }
+.more { display: none; }
+
+/* телефон */
+@media (max-width: 640px) {
+  .wrap { padding: 14px 12px 40px; }
+  header { gap: 10px 12px; }
+  h1 { font-size: 18px; }
+  header .spacer { display: none; }
+  #updated { order: 5; width: 100%; font-size: 12.5px; }
+  .seg { order: 6; width: 100%; display: flex; }
+  .seg button { flex: 1; padding: 8px 4px; }
+  .card { padding: 14px 12px; border-radius: 10px; }
+  .grid-tiles { gap: 8px; }
+
+  /* компактная карточка: название, статус, время, uptime; детали — по нажатию */
+  .tile { gap: 6px; }
+  .tile .hero { font-size: 22px; }
+  .tile .kv, .tile .err { display: none; }
+  .tile.open .kv, .tile.open .err { display: grid; }
+  .tile.open .err { display: block; }
+  .tile-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .mini { display: block; font-size: 13px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+  .more { all: unset; display: block; color: var(--muted); font-size: 12.5px; cursor: pointer; padding: 2px 0; }
+  .more:focus-visible { outline: 2px solid var(--ink); }
+
+  .card-h { gap: 4px 10px; }
+  .card-h .spacer { display: none; }
+  #metric { width: 100%; }
+
+  .strips, .phases { grid-template-columns: 1fr auto; gap: 4px 10px; }
+  .strip-name { grid-column: 1 / -1; margin-top: 6px; }
+  .strip, .pbar { grid-column: 1; }
+  .strip { gap: 0; height: 22px; }
+  .strip span { border-radius: 0; }
+  .axis-row { grid-column: 1; }
+
+  /* таблицы → список: строка «время · сайт · значение», под ней описание */
+  #events tr:first-child, #checks tr:first-child { display: none; }
+  #events tr, #checks tr { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px;
+    padding: 8px 0; border-bottom: 1px solid var(--grid); align-items: center; }
+  #events td, #checks td { border: 0; padding: 0; font-size: 12.5px; }
+  #events td:nth-child(2), #checks td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #events td:nth-child(4) { grid-column: 1 / -1; color: var(--ink-2); }
+  #checks td:nth-child(4), #checks td:nth-child(6) { display: none; }
+  #checks td:nth-child(5) { order: 3; }
+  #checks td:nth-child(3) { order: 4; }
+  #checks td:nth-child(7) { order: 5; grid-column: 2 / -1; color: var(--ink-2); }
+  #checks td:nth-child(7):empty { display: none; }
+  .tbl-wrap:not(.all) tr:nth-child(n+12) { display: none; }
+  .show-all { all: unset; display: block; margin-top: 10px; color: var(--ink-2); font-size: 13px; cursor: pointer; }
+  .show-all:focus-visible { outline: 2px solid var(--ink); }
+}
+.show-all { display: none; }
 </style>
 <script>window.MON_STATIC = {"base": "https://raw.githubusercontent.com/Madvestro/site-monitor/data"};</script>
 <meta name="robots" content="noindex, nofollow">
@@ -206,12 +265,14 @@ select { font: inherit; color: var(--ink); background: var(--surface); border: 1
     <section class="card">
       <div class="card-h"><h2>Инциденты и события</h2></div>
       <div class="tbl-wrap"><table id="events"></table></div>
+      <button class="show-all" type="button">Показать все ▾</button>
     </section>
     <section class="card">
       <div class="card-h"><h2>Последние проверки</h2><span class="spacer"></span>
         <select id="filter"><option value="">Все сайты</option></select>
       </div>
       <div class="tbl-wrap"><table id="checks"></table></div>
+      <button class="show-all" type="button">Показать все ▾</button>
     </section>
   </div>
 </div>
@@ -287,6 +348,19 @@ function showTip(html, x, y) {
 const hideTip = () => { tip.style.display = 'none'; };
 
 // ---------------------------------------------------------------- плитки
+document.querySelectorAll('.show-all').forEach(b => b.addEventListener('click', () => {
+  const all = b.previousElementSibling.classList.toggle('all');
+  b.textContent = all ? 'Свернуть ▴' : 'Показать все ▾';
+}));
+const openTiles = new Set();  // раскрытые на телефоне карточки — переживают автообновление
+$('#tiles').addEventListener('click', e => {
+  const b = e.target.closest('.more'); if (!b) return;
+  const tile = b.closest('.tile'), name = tile.dataset.name;
+  const open = tile.classList.toggle('open');
+  open ? openTiles.add(name) : openTiles.delete(name);
+  b.setAttribute('aria-expanded', open);
+  b.textContent = open ? 'Скрыть ▴' : 'Подробнее ▾';
+});
 function renderTiles(s) {
   const now = s.now;
   let down = 0, warn = 0, blocked = 0;
@@ -301,12 +375,16 @@ function renderTiles(s) {
     const extra = t.kind === 'search'
       ? `<dt>Найдено</dt><dd>${l && l.results_count != null ? l.results_count : '—'}</dd>`
       : `<dt>Размер</dt><dd>${bytes(l && l.size_bytes)}</dd>`;
-    return `<article class="card tile ${st === 'down' ? 'is-down' : ''}">
+    const open = openTiles.has(t.name);
+    return `<article class="card tile ${st === 'down' ? 'is-down' : ''} ${open ? 'open' : ''}" data-name="${esc(t.name)}">
       <a class="tile-name" href="${esc(t.url)}" target="_blank" rel="noopener" title="${esc(host)}">
         <span class="swatch" style="background:${colorOf(t.name)}"></span>${esc(t.name)}
         ${t.engine === 'browser' ? '<span class="muted" style="font-weight:400;font-size:12px;margin-left:auto" title="Проверяется настоящим браузером (Edge)">браузер</span>' : ''}</a>
       <div>${chip(st)}${since ? ` <span class="muted" style="font-size:12.5px">· ${since}</span>` : ''}</div>
-      <div class="hero">${l && l.total_ms != null && st !== 'down' && st !== 'blocked' ?Math.round(l.total_ms) + '<small>мс</small>' : '—'}</div>
+      <div class="tile-row">
+        <div class="hero">${l && l.total_ms != null && st !== 'down' && st !== 'blocked' ? Math.round(l.total_ms) + '<small>мс</small>' : '—'}</div>
+        <div class="mini">uptime 24ч ${pct(t.uptime_24h)}${t.kind === 'search' && l && l.results_count != null ? `<br>найдено ${l.results_count}` : ''}</div>
+      </div>
       <dl class="kv">
         <dt>HTTP</dt><dd>${l && l.http_code ? l.http_code : '—'}</dd>
         <dt>Uptime 24ч · 7д</dt><dd>${pct(t.uptime_24h)} · ${pct(t.uptime_7d)}</dd>
@@ -320,6 +398,7 @@ function renderTiles(s) {
         ${l && l.ip ? `<dt>IP</dt><dd>${esc(l.ip)}</dd>` : ''}
       </dl>
       ${l && l.error ? `<div class="err">${esc(l.error)}</div>` : ''}
+      <button class="more" type="button" aria-expanded="${open}">${open ? 'Скрыть ▴' : 'Подробнее ▾'}</button>
     </article>`;
   }).join('');
 
@@ -369,7 +448,8 @@ $('#legend').addEventListener('click', e => {
 function renderChart(d) {
   if (!d) return;
   const el = $('#chart');
-  const W = el.clientWidth || 800, H = 280, m = { l: 52, r: 12, t: 10, b: 26 };
+  const W = el.clientWidth || 800, narrow = W < 500;
+  const H = narrow ? 220 : 280, m = { l: narrow ? 40 : 52, r: narrow ? 6 : 12, t: 10, b: 26 };
   const n = d.buckets.length, iw = W - m.l - m.r, ih = H - m.t - m.b;
   const M = METRICS[metric];
   $('#chart-title').textContent = M.label;
