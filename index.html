@@ -198,8 +198,9 @@ select { font: inherit; color: var(--ink); background: var(--surface); border: 1
   #checks td:nth-child(3) { order: 4; }
   #checks td:nth-child(7) { order: 5; grid-column: 2 / -1; color: var(--ink-2); }
   #checks td:nth-child(7):empty { display: none; }
-  .tbl-wrap:not(.all) tr:nth-child(n+12) { display: none; }
-  .show-all { all: unset; display: block; margin-top: 10px; color: var(--ink-2); font-size: 13px; cursor: pointer; }
+  .tbl-wrap:not(.all) #events tr:nth-child(n+12),
+  .tbl-wrap:not(.all) #checks tr:nth-child(n+12) { display: none; }
+  .card .show-all { all: unset; display: block; margin-top: 10px; color: var(--ink-2); font-size: 13px; cursor: pointer; }
   .show-all:focus-visible { outline: 2px solid var(--ink); }
 }
 .show-all { display: none; }
